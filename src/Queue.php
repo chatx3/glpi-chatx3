@@ -4,9 +4,9 @@
  * File d'attente de qualification des tickets ChatX3.
  *
  * Le hook `item_add` enfile chaque nouveau ticket (state = pending). La CronTask
- * `cronchatx3` dépile et déclenche le traitement (un appel synchrone à ChatX3
- * par ticket — cf. [[chatx3-api-vs-spec]] : pas de polling ni de session_id avec
- * l'API actuelle).
+ * `cronchatx3` dépile et déclenche le traitement. Quand l'analyse est longue,
+ * ChatX3 rend un numéro de suivi (`conversation_id`) : le ticket reste `pending`
+ * et sa réponse est relue au passage suivant.
  *
  * @license GPLv3+
  */
@@ -59,6 +59,10 @@ class Queue
         global $DB;
 
         if ($DB->tableExists(self::TABLE)) {
+            if (!$DB->fieldExists(self::TABLE, 'conversation_id')) { // avant 0.3.0
+                $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `conversation_id` varchar(100) NOT NULL DEFAULT '' AFTER `attempts`");
+            }
+
             return;
         }
 
@@ -70,6 +74,7 @@ class Queue
             `tickets_id` int unsigned NOT NULL,
             `state` varchar(20) NOT NULL DEFAULT 'pending',
             `attempts` tinyint unsigned NOT NULL DEFAULT 0,
+            `conversation_id` varchar(100) NOT NULL DEFAULT '',
             `last_error` text,
             `date_creation` timestamp NULL DEFAULT NULL,
             `date_mod` timestamp NULL DEFAULT NULL,
@@ -175,7 +180,7 @@ class Queue
                 continue;
             }
 
-            $result = TicketProcessor::process($tickets_id);
+            $result = TicketProcessor::process($tickets_id, (string) ($row['conversation_id'] ?? ''));
 
             if (!empty($result['success'])) {
                 self::setState($tickets_id, self::STATE_DONE);
@@ -185,7 +190,14 @@ class Queue
                 continue;
             }
 
-            // Rate-limit (429) : on libère sans consumer de tentative.
+            // Réponse pas encore prête : relue au prochain passage, sans consommer de tentative.
+            if (!empty($result['waiting'])) {
+                self::release($tickets_id, '', $result['waiting']);
+                $task->log(sprintf('Ticket %d : analyse ChatX3 en cours, réponse au prochain cycle.', $tickets_id));
+                continue;
+            }
+
+            // Rate-limit (429) : on libère sans consommer de tentative.
             if (!empty($result['rate_limited'])) {
                 self::release($tickets_id, (string) ($result['error'] ?? 'rate limited'));
                 $task->log(sprintf('Ticket %d : ChatX3 rate-limité, report au prochain cycle.', $tickets_id));
@@ -197,7 +209,7 @@ class Queue
 
             if ($attempts >= self::MAX_ATTEMPTS) {
                 self::setError($tickets_id, $error, $attempts);
-                Toolbox::logError(sprintf('[chatx3] Ticket %d en erreur après %d tentatives : %s', $tickets_id, $attempts, $error));
+                Toolbox::logInFile('chatx3', sprintf("Ticket %d en erreur après %d tentatives : %s\n", $tickets_id, $attempts, $error), true);
             } else {
                 self::setError($tickets_id, $error, $attempts, self::STATE_PENDING);
             }
@@ -299,6 +311,8 @@ class Queue
 
     /**
      * Enregistre une tentative en échec (état pending pour réessai, ou error).
+     * Le numéro de suivi est oublié : le réessai repose la question (ChatX3 rend la
+     * réponse existante si la même question a été posée dans l'heure).
      */
     private static function setError(int $tickets_id, string $error, int $attempts, string $state = self::STATE_ERROR): void
     {
@@ -306,26 +320,28 @@ class Queue
         global $DB;
 
         $DB->update(self::TABLE, [
-            'state'      => $state,
-            'attempts'   => $attempts,
-            'last_error' => mb_substr($error, 0, 1000),
-            'date_mod'   => date('Y-m-d H:i:s'),
+            'state'           => $state,
+            'attempts'        => $attempts,
+            'conversation_id' => '',
+            'last_error'      => mb_substr($error, 0, 1000),
+            'date_mod'        => date('Y-m-d H:i:s'),
         ], ['tickets_id' => $tickets_id]);
     }
 
     /**
      * Libère un ticket réservé en le remettant en `pending` sans consommer de
-     * tentative (cas du rate-limit).
+     * tentative (rate-limit, ou réponse à relire avec son numéro de suivi).
      */
-    private static function release(int $tickets_id, string $note): void
+    private static function release(int $tickets_id, string $note, string $conversation_id = ''): void
     {
         /** @var \DBmysql $DB */
         global $DB;
 
         $DB->update(self::TABLE, [
-            'state'      => self::STATE_PENDING,
-            'last_error' => mb_substr($note, 0, 1000),
-            'date_mod'   => date('Y-m-d H:i:s'),
+            'state'           => self::STATE_PENDING,
+            'conversation_id' => $conversation_id,
+            'last_error'      => mb_substr($note, 0, 1000),
+            'date_mod'        => date('Y-m-d H:i:s'),
         ], ['tickets_id' => $tickets_id]);
     }
 }

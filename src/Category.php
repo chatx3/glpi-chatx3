@@ -3,12 +3,14 @@
 /**
  * Configuration par catégorie de ticket pour ChatX3.
  *
- * Deux usages, tous deux indexés par `itilcategories_id` :
+ * Trois usages, tous indexés par `itilcategories_id` :
  *   - Filtre : si « restreindre aux catégories » est actif, seuls les tickets
  *     dont la catégorie figure ici sont qualifiés.
  *   - Prompt système : texte optionnel placé EN TÊTE du message envoyé à ChatX3,
  *     avant le contenu du ticket. Un prompt global par défaut (Config) prend le
  *     relais quand la catégorie n'a pas de prompt propre.
+ *   - Dossier Sage X3 : projet ChatX3 à utiliser pour ces tickets, sinon celui
+ *     de la configuration générale.
  *
  * @license GPLv3+
  */
@@ -33,6 +35,10 @@ class Category
         global $DB;
 
         if ($DB->tableExists(self::TABLE)) {
+            if (!$DB->fieldExists(self::TABLE, 'project_id')) { // avant 0.3.0
+                $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `project_id` varchar(36) NOT NULL DEFAULT '' AFTER `system_prompt`");
+            }
+
             return;
         }
 
@@ -43,6 +49,7 @@ class Category
             `id` int unsigned NOT NULL AUTO_INCREMENT,
             `itilcategories_id` int unsigned NOT NULL,
             `system_prompt` text,
+            `project_id` varchar(36) NOT NULL DEFAULT '',
             `date_creation` timestamp NULL DEFAULT NULL,
             `date_mod` timestamp NULL DEFAULT NULL,
             PRIMARY KEY (`id`),
@@ -68,7 +75,7 @@ class Category
     /**
      * Retourne toutes les catégories configurées (triées par nom).
      *
-     * @return array<int, array{id:int, itilcategories_id:int, system_prompt:string, name:string}>
+     * @return array<int, array{id:int, itilcategories_id:int, system_prompt:string, project_id:string, name:string}>
      */
     public static function getAll(): array
     {
@@ -85,6 +92,7 @@ class Category
                 'id'                => (int) $row['id'],
                 'itilcategories_id' => (int) $row['itilcategories_id'],
                 'system_prompt'     => (string) ($row['system_prompt'] ?? ''),
+                'project_id'        => (string) ($row['project_id'] ?? ''),
                 'name'              => Dropdown::getDropdownName('glpi_itilcategories', (int) $row['itilcategories_id']),
             ];
         }
@@ -119,7 +127,7 @@ class Category
     /**
      * Retourne la configuration d'une catégorie, ou null.
      *
-     * @return array{system_prompt:string}|null
+     * @return array{system_prompt:string, project_id:string}|null
      */
     public static function get(int $itilcategories_id): ?array
     {
@@ -131,7 +139,10 @@ class Category
         }
 
         foreach ($DB->request(['FROM' => self::TABLE, 'WHERE' => ['itilcategories_id' => $itilcategories_id]]) as $row) {
-            return ['system_prompt' => (string) ($row['system_prompt'] ?? '')];
+            return [
+                'system_prompt' => (string) ($row['system_prompt'] ?? ''),
+                'project_id'    => (string) ($row['project_id'] ?? ''),
+            ];
         }
 
         return null;
@@ -172,9 +183,20 @@ class Category
     }
 
     /**
+     * Retourne le projet Sage X3 à utiliser : celui de la catégorie si défini,
+     * sinon celui de la configuration générale (vide = aucun).
+     */
+    public static function getProjectId(int $itilcategories_id): string
+    {
+        $project_id = self::get($itilcategories_id)['project_id'] ?? '';
+
+        return $project_id !== '' ? $project_id : Config::getProjectId();
+    }
+
+    /**
      * Crée ou met à jour la configuration d'une catégorie (upsert).
      */
-    public static function save(int $itilcategories_id, string $system_prompt): void
+    public static function save(int $itilcategories_id, string $system_prompt, string $project_id = ''): void
     {
         /** @var \DBmysql $DB */
         global $DB;
@@ -184,19 +206,18 @@ class Category
         }
 
         $now    = date('Y-m-d H:i:s');
-        $prompt = trim($system_prompt);
+        $values = [
+            'system_prompt' => trim($system_prompt),
+            'project_id'    => Project::sanitize($project_id),
+            'date_mod'      => $now,
+        ];
 
         if (self::isListed($itilcategories_id)) {
-            $DB->update(self::TABLE, [
-                'system_prompt' => $prompt,
-                'date_mod'      => $now,
-            ], ['itilcategories_id' => $itilcategories_id]);
+            $DB->update(self::TABLE, $values, ['itilcategories_id' => $itilcategories_id]);
         } else {
-            $DB->insert(self::TABLE, [
+            $DB->insert(self::TABLE, $values + [
                 'itilcategories_id' => $itilcategories_id,
-                'system_prompt'     => $prompt,
                 'date_creation'     => $now,
-                'date_mod'          => $now,
             ]);
         }
     }
@@ -222,9 +243,11 @@ class Category
         $action = \Plugin::getWebDir('chatx3') . '/front/config.form.php';
         $csrf   = Session::getNewCSRFToken();
 
-        $l_title   = htmlspecialchars(__('Per-category prompts', 'chatx3'), ENT_QUOTES);
-        $l_intro   = htmlspecialchars(__('Define a system prompt per ticket category. It is prepended to the ticket content sent to ChatX3. When "restrict to categories" is enabled, only the categories listed below are qualified.', 'chatx3'), ENT_QUOTES);
+        $l_title   = htmlspecialchars(__('Per-category settings', 'chatx3'), ENT_QUOTES);
+        $l_intro   = htmlspecialchars(__('Define a system prompt and a Sage X3 folder per ticket category. The prompt is prepended to the ticket content sent to ChatX3. When "restrict to categories" is enabled, only the categories listed below are qualified.', 'chatx3'), ENT_QUOTES);
         $l_cat      = htmlspecialchars(__('Category', 'chatx3'), ENT_QUOTES);
+        $l_project  = htmlspecialchars(__('Sage X3 folder', 'chatx3'), ENT_QUOTES);
+        $default_project = __('Same as the general configuration', 'chatx3');
         $l_prompt   = htmlspecialchars(__('System prompt', 'chatx3'), ENT_QUOTES);
         $l_save     = htmlspecialchars(_x('button', 'Save', 'chatx3'), ENT_QUOTES);
         $l_delete   = htmlspecialchars(_x('button', 'Delete', 'chatx3'), ENT_QUOTES);
@@ -247,6 +270,7 @@ class Category
                 $cat_name = htmlspecialchars($row['name'], ENT_QUOTES);
                 $prompt   = htmlspecialchars($row['system_prompt'], ENT_QUOTES);
                 $row_id   = (int) $row['id'];
+                $project  = Project::selectHtml('chatx3_project_' . $row_id, $row['project_id'], $default_project);
 
                 echo <<<HTML
 <div class="border rounded p-3 mb-3">
@@ -265,6 +289,8 @@ class Category
         <input type="hidden" name="itilcategories_id" value="{$row['itilcategories_id']}">
         <label class="form-label">{$l_prompt}</label>
         <textarea class="form-control mb-2" name="system_prompt" rows="3" placeholder="{$l_ph}">{$prompt}</textarea>
+        <label class="form-label" for="chatx3_project_{$row_id}">{$l_project}</label>
+        <div class="mb-2">{$project}</div>
         <div class="d-flex justify-content-end">
             <button type="submit" name="save_category" class="btn btn-sm btn-primary">
                 <i class="ti ti-device-floppy"></i> {$l_save}
@@ -283,6 +309,7 @@ HTML;
             'display' => false,
             'width'   => '100%',
         ]);
+        $new_project = Project::selectHtml('chatx3_project_new', '', $default_project);
 
         echo <<<HTML
 <hr class="my-4">
@@ -296,6 +323,10 @@ HTML;
     <div class="mb-2">
         <label class="form-label">{$l_prompt}</label>
         <textarea class="form-control" name="system_prompt" rows="3" placeholder="{$l_ph}"></textarea>
+    </div>
+    <div class="mb-2">
+        <label class="form-label" for="chatx3_project_new">{$l_project}</label>
+        {$new_project}
     </div>
     <div class="d-flex justify-content-end">
         <button type="submit" name="add_category" class="btn btn-success">

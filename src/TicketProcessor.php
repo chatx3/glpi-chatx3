@@ -28,9 +28,13 @@ class TicketProcessor
     /**
      * Traite un ticket : appel ChatX3 + ajout de la note interne.
      *
-     * @return array{success: bool, error?: string, rate_limited?: bool}
+     * @param string $conversation_id Numéro de suivi d'une question déjà posée pour ce ticket :
+     *        sa réponse est relue, sans nouvelle question.
+     *
+     * @return array{success: bool, waiting?: string, error?: string, rate_limited?: bool}
+     *         `waiting` : numéro de suivi, quand la réponse n'est pas encore prête.
      */
-    public static function process(int $tickets_id): array
+    public static function process(int $tickets_id, string $conversation_id = ''): array
     {
         $ticket = new Ticket();
         if (!$ticket->getFromDB($tickets_id)) {
@@ -52,17 +56,20 @@ class TicketProcessor
         // Pièces jointes (captures d'écran, PDF…) : inventoriées et dédupliquées.
         $attachments = Attachment::collect($tickets_id);
 
-        $system_prompt = Category::getSystemPrompt($category_id);
-        $message       = self::buildMessage($ticket, $system_prompt, $attachments);
-        if ($message === '') {
-            return ['success' => false, 'error' => 'Contenu de ticket vide'];
+        if ($conversation_id !== '') {
+            $response = (new Client())->getAnswer($conversation_id);
+        } else {
+            $message = self::buildMessage($ticket, Category::getSystemPrompt($category_id), $attachments);
+            if ($message === '') {
+                return ['success' => false, 'error' => 'Contenu de ticket vide'];
+            }
+
+            // Forward-compat : la liste d'images est prête, le client ne l'enverra
+            // réellement que lorsque l'API ChatX3 acceptera les fichiers.
+            $images = Config::sendAttachmentsToApi() ? Attachment::getForwardableImages($attachments) : [];
+
+            $response = (new Client())->ask($message, Category::getProjectId($category_id), $images);
         }
-
-        // Forward-compat : la liste d'images est prête, le client ne l'enverra
-        // réellement que lorsque l'API ChatX3 acceptera les fichiers.
-        $images = Config::sendAttachmentsToApi() ? Attachment::getForwardableImages($attachments) : [];
-
-        $response = (new Client())->ask($message, $images);
 
         if (empty($response['success'])) {
             return [
@@ -70,6 +77,11 @@ class TicketProcessor
                 'error'        => (string) ($response['error'] ?? 'Réponse ChatX3 invalide'),
                 'rate_limited' => !empty($response['rate_limited']) || (($response['http_status'] ?? 0) === 429),
             ];
+        }
+
+        // Analyse longue : la réponse sera relue au prochain passage de la tâche.
+        if (($response['status'] ?? '') === 'processing' && !empty($response['conversation_id'])) {
+            return ['success' => false, 'waiting' => (string) $response['conversation_id']];
         }
 
         $markdown = trim((string) ($response['message'] ?? ''));

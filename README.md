@@ -13,11 +13,11 @@ GLPI **11.0+** · PHP **8.2+**
 > 📦 **Installation** (client) : voir **[docs/INSTALLATION.md](docs/INSTALLATION.md)**
 > — depuis le Marketplace GLPI ou par téléchargement direct.
 
-> État : **v0.1.0** — première version fonctionnelle « note interne seule ».
+> État : **v0.3.0** — « note interne seule ».
 > À la création d'un ticket, le plugin l'enfile, puis une CronTask appelle
 > ChatX3 et ajoute le résultat en **note privée** sur le ticket. Pas de réponse
 > publique au demandeur dans cette version (l'API ne fournit pas de score de
-> confiance — voir l'écart ci-dessous).
+> confiance).
 
 ## Fonctionnement (v1)
 
@@ -25,16 +25,19 @@ GLPI **11.0+** · PHP **8.2+**
    `glpi_plugin_chatx3_queue` (état `pending`). Aucun appel réseau : l'UI n'est
    pas bloquée.
 2. **CronTask `chatx3`** (toutes les 5 min) → pour chaque ticket `pending` :
-   appel **synchrone** unique à ChatX3 (`message_content` = titre + description),
-   puis ajout d'une **note interne privée** (`ITILFollowup`, `is_private=1`)
-   contenant la réponse rendue en HTML. État → `done`.
+   question à ChatX3 (`message_content` = titre + description, `project_id` =
+   dossier Sage X3 choisi), puis ajout d'une **note interne privée**
+   (`ITILFollowup`, `is_private=1`) contenant la réponse rendue en HTML.
+   État → `done`. Si l'analyse dépasse deux minutes, ChatX3 rend un numéro de
+   suivi (`conversation_id`) : le ticket reste `pending` et sa réponse est relue
+   au passage suivant.
 3. **Garde-fous** : une seule ligne de file par ticket (anti-retraitement),
    3 tentatives max avant `error`, gestion du `429` (rate-limit : report sans
    consommer de tentative), tickets résolus/clos ignorés, logs GLPI standard.
 
 > La CronTask est enregistrée en mode **externe** (frequency 5 min) : sur le VPS,
 > prévoir le cron CLI GLPI (`bin/console`/`front/cron.php`) car un appel ChatX3
-> peut durer jusqu'à 120 s, au-delà du `max_execution_time` du cron web interne.
+> peut durer jusqu'à 110 s, au-delà du `max_execution_time` du cron web interne.
 > En local, utiliser le bouton **Exécuter** de l'action automatique pour tester.
 
 ## Compatibilité
@@ -59,7 +62,8 @@ En résumé :
 |----------------------------|------------------------------------------------------------------------|
 | URL de l'endpoint          | Endpoint de l'API ChatX3 (valeur par défaut pré-remplie).             |
 | Clé API                    | Envoyée dans l'en-tête `x-api-key`. **Chiffrée au repos** (GLPIKey).  |
-| Timeout                    | Délai max par appel HTTP (l'API peut répondre jusqu'à 120 s).         |
+| Dossier Sage X3            | Projet ChatX3 lu pour répondre (liste rendue par l'API), ou aucun.    |
+| Timeout                    | Délai max par appel HTTP (l'API rend la main en 110 s au plus).       |
 | Qualifier automatiquement  | Active/désactive le traitement des nouveaux tickets.                  |
 | ID utilisateur posteur     | Compte GLPI auteur de la note interne (0 = système).                  |
 | Restreindre aux catégories | Si activé, seuls les tickets des catégories listées sont qualifiés.  |
@@ -68,11 +72,12 @@ En résumé :
 La clé API est stockée chiffrée dans `glpi_configs` (contexte `plugin:chatx3`)
 et n'est jamais réaffichée en clair dans le formulaire.
 
-### Filtre et prompts par catégorie
+### Réglages par catégorie
 
-Dans la section **Per-category prompts** de la page de configuration, on associe
+Dans la section **Réglages par catégorie** de la page de configuration, on associe
 à chaque catégorie de ticket (`ITILCategory`) un **prompt système** optionnel,
-placé en tête du message envoyé à ChatX3, avant le contenu du ticket.
+placé en tête du message envoyé à ChatX3, avant le contenu du ticket, et un
+**dossier Sage X3** optionnel, à la place de celui de la configuration générale.
 
 - **Filtre** : si « Restreindre aux catégories » est activé, seuls les tickets
   dont la catégorie est listée sont enfilés et qualifiés ; les autres sont
@@ -104,8 +109,10 @@ Garde-fous multi-fichiers : déduplication SHA1, plafond `MAX_IMAGES` (5) et
 
 ## Note sur l'API ChatX3
 
-L'API ChatX3 est **synchrone, en un seul appel** (`POST /api-ask`, réponse en
-20–120 s) et renvoie un message Markdown. Elle ne fournit pas encore de score de
+Documentation : <https://github.com/chatx3/api-chatx3>. Une question
+(`POST /api-ask`) reçoit sa réponse en Markdown dans l'appel, ou un numéro de suivi
+à relire (`GET /api-ask/{conversation_id}`) si l'analyse dépasse 110 s ; la liste des
+dossiers vient de `GET /api-ask/projects`. L'API ne fournit pas encore de score de
 confiance ni de traitement des fichiers : la réponse publique conditionnelle au
 demandeur et l'envoi des captures d'écran sont donc prévus pour une version
 ultérieure, dès que l'API évoluera.

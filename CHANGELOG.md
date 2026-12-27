@@ -4,6 +4,27 @@ Toutes les évolutions notables de ce plugin sont consignées ici.
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le
 projet adopte le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [0.3.0] - Non publiée
+
+### Ajouté
+- **Dossier Sage X3** : le projet ChatX3 utilisé pour répondre se choisit dans la
+  configuration (liste lue dans votre compte ChatX3) ; une catégorie peut en
+  choisir un autre. Sans choix, ChatX3 répond avec sa documentation seule.
+- **Réponses longues** : quand l'analyse dure plus de deux minutes, le ticket reste
+  en file et sa note est ajoutée au passage suivant de la tâche planifiée, sans
+  nouvelle question ni nouveau crédit.
+- La page de configuration indique si ChatX3 répond, et sinon pourquoi.
+
+### Modifié
+- **Nouvelle adresse de l'API** (`https://app.chatx3.com/functions/v1/api-ask`).
+  L'ancienne est arrêtée : la mise à jour la remplace d'elle-même. La clé API ne
+  change pas.
+
+### Corrigé
+- Une coupure réseau ou un délai dépassé interrompait la tâche planifiée sous
+  GLPI 11 (fonction de journal supprimée). Les erreurs vont maintenant dans
+  `chatx3.log`.
+
 ## [0.2.0] - 2026-07-01
 
 ### Ajouté

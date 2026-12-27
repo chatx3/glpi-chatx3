@@ -18,7 +18,7 @@ d'installation sont proposées : depuis le **Marketplace** intégré à GLPI, ou
 | Base de données | MariaDB / MySQL (celle de GLPI) |
 | Tâches automatiques | Le **cron de GLPI** doit être actif (voir §5) |
 | Accès réseau | Le serveur GLPI doit pouvoir joindre l'API ChatX3 en HTTPS |
-| Clé API ChatX3 | Fournie par IntellX (voir <https://intellx.chat>) |
+| Clé API ChatX3 | Celle du compte ChatX3 utilisé par GLPI (dans ChatX3 : **Gestion des utilisateurs → Clé API**) |
 
 ---
 
@@ -57,7 +57,12 @@ d'installation sont proposées : depuis le **Marketplace** intégré à GLPI, ou
 6. Passez à la **configuration** (§4).
 
 > Mise à jour manuelle : remplacez le dossier `chatx3/` par la nouvelle version,
-> puis, si demandé, relancez l'installation depuis la page Plugins.
+> puis cliquez sur **Mettre à jour** et **Activer** dans la page Plugins. Vos réglages
+> sont conservés.
+>
+> **Depuis la version 0.2.0 ou plus ancienne** : l'ancienne adresse de l'API est
+> arrêtée. La mise à jour pose la nouvelle ; il reste à choisir le **dossier Sage X3**
+> (§4).
 
 ---
 
@@ -67,15 +72,20 @@ d'installation sont proposées : depuis le **Marketplace** intégré à GLPI, ou
 2. Renseignez :
    - **Clé API** : votre clé ChatX3 (stockée **chiffrée**, jamais réaffichée).
    - **URL de l'endpoint** : pré-remplie, à ne modifier que sur indication d'IntellX.
-   - **Délai d'expiration** : laisser la valeur par défaut (l'API peut répondre
-     jusqu'à 120 s).
+   - **Dossier Sage X3** : enregistrez d'abord la clé, la liste des projets de votre
+     compte ChatX3 s'affiche alors. ChatX3 lit ce dossier pour répondre, avec les
+     droits de l'utilisateur Sage X3 associé au compte. « Aucun » : réponse avec la
+     documentation seule.
+   - **Délai d'expiration** : laisser la valeur par défaut (un appel dure jusqu'à
+     110 s ; une analyse plus longue est relue au passage suivant).
    - **Qualifier automatiquement les nouveaux tickets** : activé.
    - **ID de l'utilisateur posteur** *(optionnel)* : compte GLPI auteur des notes
      (0 = système).
 3. *(Optionnel)* **Restreindre aux catégories** : n'activer la qualification que
    pour certaines catégories de tickets.
-4. *(Optionnel)* **Prompts par catégorie** : associer à une catégorie un prompt
-   système (consignes données à ChatX3, placées avant le contenu du ticket).
+4. *(Optionnel)* **Réglages par catégorie** : associer à une catégorie un prompt
+   système (consignes données à ChatX3, placées avant le contenu du ticket) et un
+   dossier Sage X3 différent du réglage général.
 5. **Enregistrer**.
 
 ---
@@ -89,7 +99,7 @@ par défaut). Elle nécessite que le cron de GLPI s'exécute.
   ```cron
   */2 * * * * www-data /usr/bin/php <racine_glpi>/front/cron.php
   ```
-  C'est la méthode conseillée car un appel ChatX3 peut durer jusqu'à 120 s.
+  C'est la méthode conseillée car un appel ChatX3 peut durer jusqu'à 110 s.
 - **Vérification / lancement manuel** : **Configuration → Actions automatiques →
   `chatx3`** → bouton **Exécuter**.
 
@@ -104,6 +114,10 @@ automatiques**.
 plugin l'enfile. Au passage suivant du cron, ChatX3 est interrogé et une **note
 interne privée** « Qualification automatique — ChatX3 » est ajoutée au ticket,
 visible par les techniciens uniquement.
+
+Si l'analyse est longue, la note arrive au passage suivant. En cas d'échec, le
+plugin réessaie trois fois ; la cause est dans le journal `chatx3.log`
+(**Administration → Journaux**). ChatX3 n'écrit jamais dans Sage X3 depuis GLPI.
 
 > Pièces jointes / captures d'écran : l'API ChatX3 ne traite pas encore les
 > fichiers. Le plugin les **signale** dans la note et est déjà prêt à les

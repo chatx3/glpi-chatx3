@@ -55,14 +55,14 @@ msgstr "Configurée"
 msgid "Default system prompt (optional)"
 msgstr "Prompt système par défaut (optionnel)"
 
-msgid "Define a system prompt per ticket category. It is prepended to the ticket content sent to ChatX3. When \"restrict to categories\" is enabled, only the categories listed below are qualified."
-msgstr "Définissez un prompt système par catégorie de ticket. Il est placé en tête du contenu du ticket envoyé à ChatX3. Quand « restreindre aux catégories » est activé, seules les catégories listées ci-dessous sont qualifiées."
+msgid "Define a system prompt and a Sage X3 folder per ticket category. The prompt is prepended to the ticket content sent to ChatX3. When \"restrict to categories\" is enabled, only the categories listed below are qualified."
+msgstr "Définissez un prompt système et un dossier Sage X3 par catégorie de ticket. Le prompt est placé en tête du contenu du ticket envoyé à ChatX3. Lorsque « restreindre aux catégories » est activé, seules les catégories listées ci-dessous sont qualifiées."
 
 msgid "GLPI user ID that authors the internal note. Leave 0 to post as system."
 msgstr "ID de l'utilisateur GLPI auteur de la note interne. Laissez 0 pour publier en tant que système."
 
-msgid "Invalid response from ChatX3."
-msgstr "Réponse invalide de ChatX3."
+msgid "Invalid response from ChatX3 (HTTP %d)."
+msgstr "Réponse ChatX3 invalide (HTTP %d)."
 
 msgid "No ChatX3 API key configured."
 msgstr "Aucune clé API ChatX3 configurée."
@@ -76,8 +76,8 @@ msgstr "Aucune clé configurée pour l'instant. Envoyée dans l'en-tête x-api-k
 msgid "Not configured"
 msgstr "Non configurée"
 
-msgid "Per-category prompts"
-msgstr "Prompts par catégorie"
+msgid "Per-category settings"
+msgstr "Réglages par catégorie"
 
 msgid "Posting user ID (optional)"
 msgstr "ID de l'utilisateur posteur (optionnel)"
@@ -124,3 +124,27 @@ msgid "%d attachment — not analysed by ChatX3 (the API does not handle files y
 msgid_plural "%d attachments — not analysed by ChatX3 (the API does not handle files yet)"
 msgstr[0] "%d pièce jointe — non analysée par ChatX3 (l'API ne gère pas encore les fichiers)"
 msgstr[1] "%d pièces jointes — non analysées par ChatX3 (l'API ne gère pas encore les fichiers)"
+
+msgid "Sage X3 folder"
+msgstr "Dossier Sage X3"
+
+msgid "ChatX3 project used to answer: ChatX3 reads this Sage X3 folder. A category can choose another one below."
+msgstr "Projet ChatX3 utilisé pour répondre : ChatX3 lit ce dossier Sage X3. Une catégorie peut en choisir un autre ci-dessous."
+
+msgid "None (documentation only)"
+msgstr "Aucun (documentation seulement)"
+
+msgid "Same as the general configuration"
+msgstr "Celui de la configuration générale"
+
+msgid "Connected to ChatX3."
+msgstr "Connecté à ChatX3."
+
+msgid "ChatX3 cannot be reached: %s"
+msgstr "ChatX3 ne répond pas correctement : %s"
+
+msgid "no Sage X3 user on this ChatX3 account"
+msgstr "pas d'utilisateur Sage X3 sur ce compte ChatX3"
+
+msgid "Unavailable folder (%s)"
+msgstr "Dossier indisponible (%s)"

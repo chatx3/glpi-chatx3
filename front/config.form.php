@@ -25,7 +25,11 @@ if (isset($_POST['update'])) {
     Session::addMessageAfterRedirect(htmlescape(__('Configuration saved.', 'chatx3')), false, INFO);
     Html::back();
 } elseif (isset($_POST['add_category']) || isset($_POST['save_category'])) {
-    Category::save((int) ($_POST['itilcategories_id'] ?? 0), (string) ($_POST['system_prompt'] ?? ''));
+    Category::save(
+        (int) ($_POST['itilcategories_id'] ?? 0),
+        (string) ($_POST['system_prompt'] ?? ''),
+        (string) ($_POST['project_id'] ?? '')
+    );
     Session::addMessageAfterRedirect(htmlescape(__('Category saved.', 'chatx3')), false, INFO);
     Html::back();
 } elseif (isset($_POST['delete_category'])) {

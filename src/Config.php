@@ -24,8 +24,10 @@ class Config
 
     /** Valeurs par défaut posées à l'installation. */
     public const DEFAULTS = [
-        'api_url' => 'https://akfcgzazfvqipbjvdemn.supabase.co/functions/v1/api-ask',
+        'api_url' => 'https://app.chatx3.com/functions/v1/api-ask',
         'api_key' => '',
+        // Projet Sage X3 (dossier) des tickets dont la catégorie n'en choisit pas ; vide = aucun.
+        'project_id' => '',
         // Timeout par appel en secondes. L'API ChatX3 peut répondre jusqu'à 120 s.
         'timeout' => '130',
         // Qualification automatique des nouveaux tickets activée (1) ou non (0).
@@ -41,9 +43,12 @@ class Config
         'send_attachments_to_api' => '0',
     ];
 
+    /** Hôte de l'API jusqu'à la version 0.2.0, arrêté : remplacé à la mise à jour. */
+    private const RETIRED_API_HOST = 'akfcgzazfvqipbjvdemn.supabase.co';
+
     /**
      * Pose les valeurs par défaut manquantes (idempotent : ne réécrase pas
-     * une configuration existante lors d'une réinstallation).
+     * une configuration existante lors d'une réinstallation ou d'une mise à jour).
      */
     public static function install(): void
     {
@@ -54,6 +59,10 @@ class Config
             if (!array_key_exists($name, $existing)) {
                 $to_set[$name] = $value;
             }
+        }
+
+        if (str_contains((string) ($existing['api_url'] ?? ''), self::RETIRED_API_HOST)) {
+            $to_set['api_url'] = self::DEFAULTS['api_url'];
         }
 
         if (!empty($to_set)) {
@@ -98,6 +107,14 @@ class Config
         $url = trim((string) (self::getValues()['api_url'] ?? ''));
 
         return $url !== '' ? $url : self::DEFAULTS['api_url'];
+    }
+
+    /**
+     * Retourne le projet Sage X3 par défaut (vide = aucun).
+     */
+    public static function getProjectId(): string
+    {
+        return (string) (self::getValues()['project_id'] ?? '');
     }
 
     /**
@@ -195,6 +212,10 @@ class Config
             $to_set['api_url'] = trim((string) $input['api_url']);
         }
 
+        if (isset($input['project_id'])) {
+            $to_set['project_id'] = Project::sanitize($input['project_id']);
+        }
+
         if (isset($input['timeout'])) {
             $to_set['timeout'] = (string) max(1, (int) $input['timeout']);
         }
@@ -246,6 +267,8 @@ class Config
 
         $l_title       = htmlspecialchars(__('ChatX3 configuration', 'chatx3'), ENT_QUOTES);
         $l_section_api = htmlspecialchars(__('API connection', 'chatx3'), ENT_QUOTES);
+        $l_project     = htmlspecialchars(__('Sage X3 folder', 'chatx3'), ENT_QUOTES);
+        $l_project_h   = htmlspecialchars(__('ChatX3 project used to answer: ChatX3 reads this Sage X3 folder. A category can choose another one below.', 'chatx3'), ENT_QUOTES);
         $l_section_beh = htmlspecialchars(__('Behaviour', 'chatx3'), ENT_QUOTES);
         $l_url         = htmlspecialchars(__('API endpoint URL', 'chatx3'), ENT_QUOTES);
         $l_key         = htmlspecialchars(__('API key', 'chatx3'), ENT_QUOTES);
@@ -271,6 +294,13 @@ class Config
             ? '<span class="badge bg-success">' . $l_key_status . '</span>'
             : '<span class="badge bg-secondary">' . $l_key_status . '</span>';
 
+        $connection = Project::connectionHtml();
+        $project_select = Project::selectHtml(
+            'chatx3_project_id',
+            self::getProjectId(),
+            __('None (documentation only)', 'chatx3')
+        );
+
         echo <<<HTML
 <div class="card mx-auto" style="max-width: 760px;">
     <div class="card-body">
@@ -292,6 +322,14 @@ class Config
                        name="api_key" value="" autocomplete="new-password"
                        placeholder="••••••••••••••••">
                 <div class="form-text">{$l_key_help}</div>
+            </div>
+
+            {$connection}
+
+            <div class="mb-3">
+                <label class="form-label" for="chatx3_project_id">{$l_project}</label>
+                {$project_select}
+                <div class="form-text">{$l_project_h}</div>
             </div>
 
             <div class="mb-4">
