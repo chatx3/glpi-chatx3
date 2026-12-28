@@ -13,7 +13,7 @@ GLPI **11.0+** · PHP **8.2+**
 > 📦 **Installation** (client) : voir **[docs/INSTALLATION.md](docs/INSTALLATION.md)**
 > — depuis le Marketplace GLPI ou par téléchargement direct.
 
-> État : **v0.3.0** — « note interne seule ».
+> État : **v0.4.0** — « note interne seule ».
 > À la création d'un ticket, le plugin l'enfile, puis une CronTask appelle
 > ChatX3 et ajoute le résultat en **note privée** sur le ticket. Pas de réponse
 > publique au demandeur dans cette version (l'API ne fournit pas de score de
@@ -65,6 +65,7 @@ En résumé :
 | Dossier Sage X3            | Projet ChatX3 lu pour répondre (liste rendue par l'API), ou aucun.    |
 | Timeout                    | Délai max par appel HTTP (l'API rend la main en 110 s au plus).       |
 | Qualifier automatiquement  | Active/désactive le traitement des nouveaux tickets.                  |
+| Envoyer les pièces jointes | Fait lire à ChatX3 les fichiers du ticket. Décoché par défaut.        |
 | ID utilisateur posteur     | Compte GLPI auteur de la note interne (0 = système).                  |
 | Restreindre aux catégories | Si activé, seuls les tickets des catégories listées sont qualifiés.  |
 | Prompt système par défaut  | Texte global ajouté en tête, si la catégorie n'a pas son propre prompt.|
@@ -88,24 +89,22 @@ placé en tête du message envoyé à ChatX3, avant le contenu du ticket, et un
 
 ## Pièces jointes / captures d'écran
 
-L'API ChatX3 **ne traite pas encore les fichiers** (« File-based input is planned
-but not yet available »). Le plugin :
+Avec l'option **Envoyer les pièces jointes à ChatX3** (décochée à l'installation :
+une capture peut contenir des données sensibles), les fichiers du ticket sont lus
+par ChatX3 avant qu'il réponde : captures collées dans la description et fichiers
+joints, que GLPI stocke de la même façon (`Document`).
 
-- **inventorie** les documents liés au ticket (captures collées dans la
-  description *et* fichiers joints — GLPI les stocke tous comme `Document`) ;
-- les **déduplique** par empreinte SHA1 et les **trie** images / autres documents ;
-- ajoute à la note interne un **résumé** « 📎 N pièces jointes — non analysées par
-  ChatX3 » avec noms et types, pour que le technicien sache qu'il doit les ouvrir ;
-- glisse les **noms de fichiers** dans le message envoyé (un nom porte parfois un
-  code d'erreur exploitable) ;
-- garde un **point d'extension prêt** (`Client::ask($message, $images)` +
-  `Attachment::getForwardableImages()` + réglage `send_attachments_to_api`) pour
-  transmettre réellement les images **dès que l'API ChatX3 acceptera les
-  fichiers** — sans rien à installer côté client (pas d'OCR local à déployer).
+- **Formats** : PNG, JPG, GIF, WebP, PDF, DOC, DOCX, XLSX, PPT, PPTX, et textes
+  (TXT, LOG, TRA, SRC, MD, CSV, JSON, XML).
+- **Limites** : 5 fichiers par ticket, 10 Mo par fichier, 20 Mo en tout.
+- **Laissés de côté** : les doublons et les petites images (moins de
+  10 000 pixels), qui sont des logos ou des icônes de signature d'e-mail.
+- **Note interne** : elle liste chaque pièce jointe, « lu par ChatX3 », « n'a pas
+  pu être lu » ou « non envoyé à ChatX3 ». Le technicien sait ce qu'il doit ouvrir.
+- **Option décochée, ou fichier non envoyé** : seul son nom part dans le message.
 
-Garde-fous multi-fichiers : déduplication SHA1, plafond `MAX_IMAGES` (5) et
-`MAX_IMAGE_SIZE` (5 Mo), filtrage des formats transmissibles, envoi **opt-in**
-(confidentialité : une capture peut contenir des données sensibles).
+GLPI refuse par défaut quelques formats utiles à Sage X3, comme `.tra` et `.log` :
+les ajouter dans **Configuration → Intitulés → Types de document**.
 
 ## Note sur l'API ChatX3
 
@@ -113,9 +112,8 @@ Documentation : <https://github.com/chatx3/api-chatx3>. Une question
 (`POST /api-ask`) reçoit sa réponse en Markdown dans l'appel, ou un numéro de suivi
 à relire (`GET /api-ask/{conversation_id}`) si l'analyse dépasse 110 s ; la liste des
 dossiers vient de `GET /api-ask/projects`. L'API ne fournit pas encore de score de
-confiance ni de traitement des fichiers : la réponse publique conditionnelle au
-demandeur et l'envoi des captures d'écran sont donc prévus pour une version
-ultérieure, dès que l'API évoluera.
+confiance : la réponse publique conditionnelle au demandeur est donc prévue pour une
+version ultérieure.
 
 ## Éditeur
 

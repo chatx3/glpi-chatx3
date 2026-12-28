@@ -4,6 +4,18 @@ Toutes les évolutions notables de ce plugin sont consignées ici.
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le
 projet adopte le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [0.4.0] - 2026-12-28
+
+### Ajouté
+- **Pièces jointes** : ChatX3 lit les fichiers du ticket avant de répondre, captures
+  d'écran collées dans la description comprises. Images, PDF, Office et textes ;
+  5 fichiers par ticket, 10 Mo par fichier, 20 Mo en tout. À activer dans la
+  configuration (**Envoyer les pièces jointes à ChatX3**), décoché par défaut.
+- La note interne dit, pour chaque pièce jointe, si ChatX3 l'a lue.
+
+### Modifié
+- Les petits logos de signature d'e-mail ne sont plus cités à ChatX3.
+
 ## [0.3.0] - 2026-12-28
 
 ### Ajouté

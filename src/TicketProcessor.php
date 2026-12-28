@@ -59,16 +59,14 @@ class TicketProcessor
         if ($conversation_id !== '') {
             $response = (new Client())->getAnswer($conversation_id);
         } else {
-            $message = self::buildMessage($ticket, Category::getSystemPrompt($category_id), $attachments);
+            $sent    = Config::sendAttachmentsToApi() ? Attachment::sendable($attachments) : [];
+            $context = Attachment::messageContext($attachments, $sent);
+            $message = self::buildMessage($ticket, Category::getSystemPrompt($category_id), $context);
             if ($message === '') {
                 return ['success' => false, 'error' => 'Contenu de ticket vide'];
             }
 
-            // Forward-compat : la liste d'images est prête, le client ne l'enverra
-            // réellement que lorsque l'API ChatX3 acceptera les fichiers.
-            $images = Config::sendAttachmentsToApi() ? Attachment::getForwardableImages($attachments) : [];
-
-            $response = (new Client())->ask($message, Category::getProjectId($category_id), $images);
+            $response = (new Client())->ask($message, Category::getProjectId($category_id), $sent);
         }
 
         if (empty($response['success'])) {
@@ -89,7 +87,8 @@ class TicketProcessor
             return ['success' => false, 'error' => 'Réponse ChatX3 vide'];
         }
 
-        self::addInternalNote($tickets_id, $markdown, $attachments);
+        $summary = Attachment::noteSummaryHtml($attachments, (array) ($response['files'] ?? []));
+        self::addInternalNote($tickets_id, $markdown, $summary);
 
         return ['success' => true];
     }
@@ -99,9 +98,14 @@ class TicketProcessor
      *
      * L'API n'a pas de mémoire de conversation : on fournit tout le contexte
      * (prompt système + titre + description) dans un seul message.
+     *
+     * @param string $attachment_context Ligne sur les pièces jointes non transmises (cf. Attachment).
      */
-    public static function buildMessage(Ticket $ticket, string $system_prompt = '', array $attachments = []): string
-    {
+    public static function buildMessage(
+        Ticket $ticket,
+        string $system_prompt = '',
+        string $attachment_context = ''
+    ): string {
         $title = trim((string) ($ticket->fields['name'] ?? ''));
         $body  = RichText::getTextFromHtml((string) ($ticket->fields['content'] ?? ''), false, true);
         $body  = trim($body);
@@ -114,9 +118,6 @@ class TicketProcessor
             $parts[] = "Description :\n" . $body;
         }
 
-        // Contexte sur les pièces jointes (noms de fichiers) : non transmises,
-        // mais le nom porte parfois un code d'erreur utile.
-        $attachment_context = Attachment::messageContext($attachments);
         if ($attachment_context !== '') {
             $parts[] = $attachment_context;
         }
@@ -134,18 +135,15 @@ class TicketProcessor
     /**
      * Ajoute la note interne (privée) de qualification au ticket.
      *
-     * @param list<array> $attachments Pièces jointes inventoriées (pour le résumé).
+     * @param string $attachment_html Résumé des pièces jointes (cf. Attachment).
      */
-    private static function addInternalNote(int $tickets_id, string $markdown, array $attachments = []): void
+    private static function addInternalNote(int $tickets_id, string $markdown, string $attachment_html = ''): void
     {
         $html = (new MarkdownRenderer())->render($markdown);
 
         $header = '<p><strong>'
             . htmlspecialchars(__('Automatic qualification — ChatX3', 'chatx3'), ENT_QUOTES)
             . '</strong></p>';
-
-        // Résumé des pièces jointes non analysées (captures d'écran, PDF…).
-        $attachment_html = Attachment::noteSummaryHtml($attachments);
 
         $content = self::MARKER . $header . $html . $attachment_html;
 

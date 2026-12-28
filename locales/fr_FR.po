@@ -120,10 +120,25 @@ msgctxt "button"
 msgid "Delete"
 msgstr "Supprimer"
 
-msgid "%d attachment — not analysed by ChatX3 (the API does not handle files yet)"
-msgid_plural "%d attachments — not analysed by ChatX3 (the API does not handle files yet)"
-msgstr[0] "%d pièce jointe — non analysée par ChatX3 (l'API ne gère pas encore les fichiers)"
-msgstr[1] "%d pièces jointes — non analysées par ChatX3 (l'API ne gère pas encore les fichiers)"
+msgid "%1$d attachment, %2$d read by ChatX3"
+msgid_plural "%1$d attachments, %2$d read by ChatX3"
+msgstr[0] "%1$d pièce jointe, %2$d lue par ChatX3"
+msgstr[1] "%1$d pièces jointes, lues par ChatX3 : %2$d"
+
+msgid "read by ChatX3"
+msgstr "lu par ChatX3"
+
+msgid "could not be read"
+msgstr "n'a pas pu être lu"
+
+msgid "not sent to ChatX3"
+msgstr "non envoyé à ChatX3"
+
+msgid "Send attachments to ChatX3"
+msgstr "Envoyer les pièces jointes à ChatX3"
+
+msgid "Screenshots, PDF, Office and text files of the ticket leave your GLPI to be read by ChatX3 (up to 5 files, 20 MB). When off, only their names are sent."
+msgstr "Les captures d'écran, PDF, fichiers Office et textes du ticket sortent de votre GLPI pour être lus par ChatX3 (5 fichiers et 20 Mo au plus). Si l'option est décochée, seuls leurs noms sont envoyés."
 
 msgid "Sage X3 folder"
 msgstr "Dossier Sage X3"

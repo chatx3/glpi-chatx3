@@ -79,6 +79,10 @@ d'installation sont proposées : depuis le **Marketplace** intégré à GLPI, ou
    - **Délai d'expiration** : laisser la valeur par défaut (un appel dure jusqu'à
      110 s ; une analyse plus longue est relue au passage suivant).
    - **Qualifier automatiquement les nouveaux tickets** : activé.
+   - **Envoyer les pièces jointes à ChatX3** : décoché au départ. Cochez-le pour que
+     ChatX3 lise les captures d'écran, PDF, fichiers Office et textes du ticket.
+     Ces fichiers sortent alors de votre GLPI : à décider selon vos règles de
+     confidentialité.
    - **ID de l'utilisateur posteur** *(optionnel)* : compte GLPI auteur des notes
      (0 = système).
 3. *(Optionnel)* **Restreindre aux catégories** : n'activer la qualification que
@@ -119,9 +123,10 @@ Si l'analyse est longue, la note arrive au passage suivant. En cas d'échec, le
 plugin réessaie trois fois ; la cause est dans le journal `chatx3.log`
 (**Administration → Journaux**). ChatX3 n'écrit jamais dans Sage X3 depuis GLPI.
 
-> Pièces jointes / captures d'écran : l'API ChatX3 ne traite pas encore les
-> fichiers. Le plugin les **signale** dans la note et est déjà prêt à les
-> transmettre dès que l'API le permettra (aucune installation côté client).
+La note se termine par la liste des pièces jointes : lues par ChatX3, illisibles ou
+non envoyées. Limites : 5 fichiers par ticket, 10 Mo par fichier, 20 Mo en tout ; les
+petits logos de signature sont ignorés. Pour joindre des traces Sage X3 (`.tra`,
+`.log`), ajoutez ces types dans **Configuration → Intitulés → Types de document**.
 
 ---
 

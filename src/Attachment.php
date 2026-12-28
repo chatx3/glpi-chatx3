@@ -1,17 +1,11 @@
 <?php
 
 /**
- * Collecte et préparation des pièces jointes d'un ticket pour ChatX3.
+ * Pièces jointes d'un ticket : inventaire, choix de celles envoyées à ChatX3, compte rendu dans la note.
  *
- * État de l'API : ChatX3 ne traite PAS encore les fichiers/images
- * (« File-based input is planned but not yet available »). Cette classe :
- *   - inventorie les documents liés au ticket (jointes ET images collées dans
- *     la description, toutes stockées comme `Document` par GLPI),
- *   - les déduplique (empreinte SHA1) et les trie images / autres documents,
- *   - produit un résumé lisible pour la note interne et un contexte court pour
- *     le message,
- *   - expose `getForwardableImages()` : la liste prête à être envoyée le jour où
- *     l'API acceptera les fichiers (cf. Client::ask()).
+ * GLPI enregistre de la même façon (`Document`) les fichiers joints et les images collées dans la
+ * description : les deux sont pris. Les limites et les formats sont ceux de l'API ChatX3
+ * (https://github.com/chatx3/api-chatx3), qui refuse la question entière si un fichier ne convient pas.
  *
  * @license GPLv3+
  */
@@ -22,20 +16,26 @@ use Document_Item;
 
 class Attachment
 {
-    /** Nombre maximal d'images que l'on transmettrait à l'API (garde-fou payload). */
-    public const MAX_IMAGES = 5;
+    /** Nombre maximal de fichiers envoyés par ticket. */
+    public const MAX_FILES = 5;
 
-    /** Taille maximale par image transmissible (octets). */
-    public const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+    /** Taille maximale d'un fichier, puis de l'ensemble (octets). */
+    public const MAX_FILE_SIZE  = 10 * 1024 * 1024;
+    public const MAX_TOTAL_SIZE = 20 * 1024 * 1024;
 
-    /** Types MIME image que l'on saurait transmettre à une API vision. */
-    private const FORWARDABLE_IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+    /** Une image plus petite (en pixels, largeur × hauteur) est un logo ou une icône de signature. */
+    private const MIN_IMAGE_AREA = 10000;
+
+    private const EXTENSIONS = [
+        'png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xlsx', 'ppt', 'pptx',
+        'txt', 'log', 'tra', 'src', 'md', 'csv', 'json', 'xml',
+    ];
 
     /**
      * Inventorie les pièces jointes d'un ticket, dédupliquées par SHA1.
      *
      * @return list<array{id:int, filename:string, mime:string, sha1sum:string,
-     *                    filepath:string, is_image:bool, size:int}>
+     *                    path:string, is_image:bool, size:int}>
      */
     public static function collect(int $tickets_id): array
     {
@@ -90,10 +90,11 @@ class Attachment
 
             $attachments[] = [
                 'id'       => (int) $row['id'],
-                'filename' => (string) ($row['filename'] ?? ''),
+                // Nom tel qu'il est envoyé, et rendu par l'API : sans caractère gênant pour un formulaire.
+                'filename' => mb_substr(str_replace(['"', "\r", "\n"], "'", (string) ($row['filename'] ?? '')), -150),
                 'mime'     => $mime,
                 'sha1sum'  => $sha,
-                'filepath' => $path,
+                'path'     => $full,
                 'is_image' => str_starts_with($mime, 'image/'),
                 'size'     => $size,
             ];
@@ -103,44 +104,43 @@ class Attachment
     }
 
     /**
-     * Filtre les images.
+     * Pièces jointes à envoyer à ChatX3 : formats lisibles, dans les limites de l'API, sans les logos.
      *
      * @param list<array> $attachments
      * @return list<array>
      */
-    public static function images(array $attachments): array
+    public static function sendable(array $attachments): array
     {
-        return array_values(array_filter($attachments, static fn($a) => $a['is_image']));
-    }
+        $sendable = [];
+        $total    = 0;
 
-    /**
-     * Filtre les documents non-image (PDF, bureautique, …).
-     *
-     * @param list<array> $attachments
-     * @return list<array>
-     */
-    public static function others(array $attachments): array
-    {
-        return array_values(array_filter($attachments, static fn($a) => !$a['is_image']));
-    }
-
-    /**
-     * Liste des images réellement transmissibles à l'API (format + taille + nombre).
-     * Prête pour le jour où ChatX3 acceptera les fichiers.
-     *
-     * @param list<array> $attachments
-     * @return list<array>
-     */
-    public static function getForwardableImages(array $attachments): array
-    {
-        $forwardable = array_filter(
-            self::images($attachments),
-            static fn($a) => in_array($a['mime'], self::FORWARDABLE_IMAGE_MIMES, true)
+        foreach ($attachments as $a) {
+            $extension = strtolower(pathinfo($a['filename'], PATHINFO_EXTENSION));
+            if (
+                count($sendable) < self::MAX_FILES
+                && in_array($extension, self::EXTENSIONS, true)
                 && $a['size'] > 0
-                && $a['size'] <= self::MAX_IMAGE_SIZE
-        );
+                && $a['size'] <= self::MAX_FILE_SIZE
+                && $total + $a['size'] <= self::MAX_TOTAL_SIZE
+                && is_readable($a['path'])
+                && !self::isDecoration($a)
+            ) {
+                $sendable[] = $a;
+                $total     += $a['size'];
+            }
+        }
 
-        return array_slice(array_values($forwardable), 0, self::MAX_IMAGES);
+        return $sendable;
+    }
+
+    /**
+     * Logo ou icône d'une signature d'e-mail, reconnu à sa petite taille.
+     */
+    private static function isDecoration(array $attachment): bool
+    {
+        $size = $attachment['is_image'] ? @getimagesize($attachment['path']) : false;
+
+        return $size !== false && $size[0] * $size[1] < self::MIN_IMAGE_AREA;
     }
 
     /**
@@ -161,51 +161,70 @@ class Attachment
     }
 
     /**
-     * Résumé HTML des pièces jointes pour la note interne.
+     * Résumé HTML des pièces jointes pour la note interne : lues par ChatX3 ou non.
      * Retourne une chaîne vide s'il n'y en a aucune.
      *
      * @param list<array> $attachments
+     * @param list<array> $files Fichiers reçus par ChatX3, tels que l'API les rend (`name`, `read`).
      */
-    public static function noteSummaryHtml(array $attachments): string
+    public static function noteSummaryHtml(array $attachments, array $files = []): string
     {
         if (empty($attachments)) {
             return '';
         }
 
+        // Par nom, dans l'ordre d'envoi : deux fichiers peuvent porter le même nom.
+        $received = [];
+        foreach ($files as $file) {
+            $received[(string) ($file['name'] ?? '')][] = !empty($file['read']);
+        }
+
+        $read_count = 0;
+        $items      = '';
+        foreach ($attachments as $a) {
+            $read = isset($received[$a['filename']]) ? array_shift($received[$a['filename']]) : null;
+            $read_count += $read ? 1 : 0;
+
+            $state = match ($read) {
+                true    => __('read by ChatX3', 'chatx3'),
+                false   => __('could not be read', 'chatx3'),
+                default => __('not sent to ChatX3', 'chatx3'),
+            };
+            $items .= '<li>' . htmlspecialchars(
+                $a['filename'] . ' — ' . self::typeLabel($a['mime']) . ' — ' . $state,
+                ENT_QUOTES
+            ) . '</li>';
+        }
+
         $count = count($attachments);
         $title = sprintf(
-            _n(
-                '%d attachment — not analysed by ChatX3 (the API does not handle files yet)',
-                '%d attachments — not analysed by ChatX3 (the API does not handle files yet)',
-                $count,
-                'chatx3'
-            ),
-            $count
+            _n('%1$d attachment, %2$d read by ChatX3', '%1$d attachments, %2$d read by ChatX3', $count, 'chatx3'),
+            $count,
+            $read_count
         );
-
-        $items = '';
-        foreach ($attachments as $a) {
-            $name = htmlspecialchars($a['filename'], ENT_QUOTES);
-            $type = htmlspecialchars(self::typeLabel($a['mime']), ENT_QUOTES);
-            $items .= "<li>{$name} — {$type}</li>";
-        }
 
         return '<p><strong>📎 ' . htmlspecialchars($title, ENT_QUOTES) . '</strong></p><ul>' . $items . '</ul>';
     }
 
     /**
-     * Ligne de contexte (texte brut) ajoutée au message envoyé à ChatX3 :
-     * les noms de fichiers portent parfois une information utile (code d'erreur).
+     * Ligne de contexte ajoutée au message : noms des fichiers que ChatX3 ne reçoit pas
+     * (un nom porte parfois un code d'erreur), sauf les logos.
      *
      * @param list<array> $attachments
+     * @param list<array> $sent        Pièces jointes envoyées avec le message.
      */
-    public static function messageContext(array $attachments): string
+    public static function messageContext(array $attachments, array $sent = []): string
     {
-        if (empty($attachments)) {
+        $sent_ids = array_column($sent, 'id');
+        $names    = [];
+        foreach ($attachments as $a) {
+            if (!in_array($a['id'], $sent_ids, true) && !self::isDecoration($a)) {
+                $names[] = $a['filename'];
+            }
+        }
+        if ($names === []) {
             return '';
         }
-
-        $names = array_map(static fn($a) => $a['filename'], $attachments);
 
         return "Pièces jointes au ticket (non transmises, l'assistant ne peut pas les ouvrir) : "
             . implode(', ', $names);
