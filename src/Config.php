@@ -38,8 +38,8 @@ class Config
         'restrict_to_categories' => '0',
         // Prompt système global, utilisé quand la catégorie n'en définit pas.
         'system_prompt' => '',
-        // Transmettre les images du ticket à ChatX3. Sans effet tant que l'API
-        // n'accepte pas les fichiers : point d'extension prêt pour cette évolution.
+        // Envoyer les pièces jointes du ticket à ChatX3. Décoché au départ : les
+        // fichiers sortent de GLPI, l'administrateur en décide.
         'send_attachments_to_api' => '0',
     ];
 
@@ -188,10 +188,7 @@ class Config
     }
 
     /**
-     * Indique si l'on doit transmettre les images du ticket à ChatX3.
-     *
-     * Forward-compat : retourne false tant que l'API ne gère pas les fichiers
-     * (le réglage existe pour être activé sans changement de code le moment venu).
+     * Indique si les pièces jointes du ticket sont envoyées à ChatX3.
      */
     public static function sendAttachmentsToApi(): bool
     {
@@ -221,8 +218,9 @@ class Config
         }
 
         // Cases à cocher : absentes du POST = décochées.
-        $to_set['enabled']                = !empty($input['enabled']) ? '1' : '0';
-        $to_set['restrict_to_categories'] = !empty($input['restrict_to_categories']) ? '1' : '0';
+        foreach (['enabled', 'restrict_to_categories', 'send_attachments_to_api'] as $checkbox) {
+            $to_set[$checkbox] = !empty($input[$checkbox]) ? '1' : '0';
+        }
 
         if (isset($input['bot_user_id'])) {
             $to_set['bot_user_id'] = (string) max(0, (int) $input['bot_user_id']);
@@ -259,6 +257,7 @@ class Config
         $enabled = (string) ($values['enabled'] ?? '1') === '1';
         $checked = $enabled ? 'checked' : '';
         $restrict_checked = (string) ($values['restrict_to_categories'] ?? '0') === '1' ? 'checked' : '';
+        $files_checked = self::sendAttachmentsToApi() ? 'checked' : '';
         $sys_prompt = htmlspecialchars((string) ($values['system_prompt'] ?? ''), ENT_QUOTES);
         $poll_interval = self::getPollIntervalMinutes();
 
@@ -275,6 +274,8 @@ class Config
         $l_timeout     = htmlspecialchars(__('Request timeout (seconds)', 'chatx3'), ENT_QUOTES);
         $l_enabled     = htmlspecialchars(__('Automatically qualify new tickets', 'chatx3'), ENT_QUOTES);
         $l_enabled_h   = htmlspecialchars(__('When on, each new ticket is queued and qualified by ChatX3 (internal private note only in this version).', 'chatx3'), ENT_QUOTES);
+        $l_files       = htmlspecialchars(__('Send attachments to ChatX3', 'chatx3'), ENT_QUOTES);
+        $l_files_h     = htmlspecialchars(__('Screenshots, PDF, Office and text files of the ticket leave your GLPI to be read by ChatX3 (up to 5 files, 20 MB). When off, only their names are sent.', 'chatx3'), ENT_QUOTES);
         $l_poll        = htmlspecialchars(__('Processing frequency (minutes)', 'chatx3'), ENT_QUOTES);
         $l_poll_h      = htmlspecialchars(__('How often ChatX3 is called to process queued tickets. Updates the scheduled task.', 'chatx3'), ENT_QUOTES);
         $l_bot         = htmlspecialchars(__('Posting user ID (optional)', 'chatx3'), ENT_QUOTES);
@@ -346,6 +347,13 @@ class Config
                        name="enabled" value="1" {$checked}>
                 <label class="form-check-label" for="chatx3_enabled">{$l_enabled}</label>
                 <div class="form-text">{$l_enabled_h}</div>
+            </div>
+
+            <div class="mb-3 form-check form-switch">
+                <input type="checkbox" class="form-check-input" id="chatx3_files"
+                       name="send_attachments_to_api" value="1" {$files_checked}>
+                <label class="form-check-label" for="chatx3_files">{$l_files}</label>
+                <div class="form-text">{$l_files_h}</div>
             </div>
 
             <div class="mb-3">
