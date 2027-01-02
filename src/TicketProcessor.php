@@ -139,7 +139,8 @@ class TicketProcessor
      */
     private static function addInternalNote(int $tickets_id, string $markdown, string $attachment_html = ''): void
     {
-        $html = (new MarkdownRenderer())->render($markdown);
+        // Sans ancres de titres : elles ajoutent un « ¶ » et un sommaire à la note.
+        $html = (new MarkdownRenderer())->disableHeadings()->render($markdown);
 
         $header = '<p><strong>'
             . htmlspecialchars(__('Automatic qualification — ChatX3', 'chatx3'), ENT_QUOTES)

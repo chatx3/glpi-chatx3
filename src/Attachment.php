@@ -144,17 +144,23 @@ class Attachment
     }
 
     /**
-     * Libellé court d'un type de fichier à partir du MIME (« image PNG », « PDF »…).
+     * Libellé court d'un type de fichier à partir du MIME (« image PNG », « PDF »…),
+     * à défaut son extension (« ZIP », « XML »…).
      */
-    public static function typeLabel(string $mime): string
+    public static function typeLabel(string $mime, string $filename = ''): string
     {
+        $extension = strtoupper(pathinfo($filename, PATHINFO_EXTENSION));
+
         return match (true) {
             $mime === 'application/pdf'              => 'PDF',
             str_starts_with($mime, 'image/')         => 'image ' . strtoupper(substr($mime, 6)),
             str_contains($mime, 'word')              => 'Word',
             str_contains($mime, 'sheet'),
             str_contains($mime, 'excel')             => 'Excel',
+            str_contains($mime, 'presentationml'),
+            str_contains($mime, 'powerpoint')        => 'PowerPoint',
             $mime === 'text/plain'                   => 'texte',
+            $extension !== ''                        => $extension,
             $mime === ''                             => 'inconnu',
             default                                  => $mime,
         };
@@ -191,7 +197,7 @@ class Attachment
                 default => __('not sent to ChatX3', 'chatx3'),
             };
             $items .= '<li>' . htmlspecialchars(
-                $a['filename'] . ' — ' . self::typeLabel($a['mime']) . ' — ' . $state,
+                $a['filename'] . ' — ' . self::typeLabel($a['mime'], $a['filename']) . ' — ' . $state,
                 ENT_QUOTES
             ) . '</li>';
         }

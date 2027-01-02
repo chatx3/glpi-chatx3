@@ -153,6 +153,13 @@ class Queue
             return 0;
         }
 
+        // Sans clé API, rien n'est tenté : les tickets attendent en file sans
+        // consommer leurs tentatives, et partent dès que la clé est enregistrée.
+        if (Config::getApiKey() === '') {
+            $task->log('Clé API ChatX3 non configurée : les tickets restent en attente.');
+            return 0;
+        }
+
         // Filet de rattrapage : enfile les tickets éligibles récents qu'aucun
         // hook n'a captés (orphelins, imports, tickets antérieurs au plugin…).
         self::sweepUnqueued();

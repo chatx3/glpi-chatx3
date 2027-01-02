@@ -4,6 +4,17 @@ Toutes les évolutions notables de ce plugin sont consignées ici.
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le
 projet adopte le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [0.4.1] - 2027-01-01
+
+### Corrigé
+- **Clé API absente** : les tickets créés avant l'enregistrement de la clé étaient
+  abandonnés après trois passages de la tâche planifiée. Ils attendent maintenant en
+  file et sont analysés dès que la clé est enregistrée.
+- Les titres de la note ne sont plus précédés d'un « ¶ ». Le sommaire ajouté par GLPI
+  en tête de note disparaît aussi : la réponse se lit tout de suite.
+- La liste des pièces jointes nomme clairement chaque type de fichier (« PowerPoint »,
+  « ZIP », « XML ») au lieu d'un code technique.
+
 ## [0.4.0] - 2026-12-28
 
 ### Ajouté

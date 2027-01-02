@@ -13,7 +13,7 @@ GLPI **11.0+** · PHP **8.2+**
 > 📦 **Installation** (client) : voir **[docs/INSTALLATION.md](docs/INSTALLATION.md)**
 > — depuis le Marketplace GLPI ou par téléchargement direct.
 
-> État : **v0.4.0** — « note interne seule ».
+> État : **v0.4.1** — « note interne seule ».
 > À la création d'un ticket, le plugin l'enfile, puis une CronTask appelle
 > ChatX3 et ajoute le résultat en **note privée** sur le ticket. Pas de réponse
 > publique au demandeur dans cette version (l'API ne fournit pas de score de
